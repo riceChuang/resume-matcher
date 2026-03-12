@@ -25,7 +25,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # --- ECR push (uncomment when ready) ---
+      # ============================================================
+      # Option A: AWS ECR (uncomment this section if using AWS)
+      # ============================================================
+      # Required GitHub Secrets:
+      #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
+      #
       # - name: Configure AWS credentials
       #   uses: aws-actions/configure-aws-credentials@v4
       #   with:
@@ -45,5 +50,34 @@ jobs:
       #     tags: |
       #       ${{ steps.login-ecr.outputs.registry }}/resume-matcher:${{ github.sha }}
       #       ${{ steps.login-ecr.outputs.registry }}/resume-matcher:latest
+      #     cache-from: type=gha
+      #     cache-to: type=gha,mode=max
+
+      # ============================================================
+      # Option B: GCP Artifact Registry (uncomment this section if using GCP)
+      # ============================================================
+      # Required GitHub Secrets:
+      #   GCP_SA_KEY (service account JSON key with Artifact Registry Writer role)
+      #   GCP_PROJECT_ID, GCP_REGION (e.g. asia-east1)
+      #
+      # - name: Authenticate to Google Cloud
+      #   uses: google-github-actions/auth@v2
+      #   with:
+      #     credentials_json: ${{ secrets.GCP_SA_KEY }}
+      #
+      # - name: Set up Cloud SDK
+      #   uses: google-github-actions/setup-gcloud@v2
+      #
+      # - name: Configure Docker for Artifact Registry
+      #   run: gcloud auth configure-docker ${{ secrets.GCP_REGION }}-docker.pkg.dev
+      #
+      # - name: Build and push to Artifact Registry
+      #   uses: docker/build-push-action@v6
+      #   with:
+      #     context: .
+      #     push: true
+      #     tags: |
+      #       ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/resume-matcher/resume-matcher:${{ github.sha }}
+      #       ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/resume-matcher/resume-matcher:latest
       #     cache-from: type=gha
       #     cache-to: type=gha,mode=max

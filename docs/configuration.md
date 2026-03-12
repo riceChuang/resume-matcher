@@ -31,6 +31,30 @@ cp config.env.example config.env
    - Gmail API
    - Cloud Pub/Sub API
 
+**Pub/Sub setup (required for Gmail push notifications):**
+
+```bash
+# 1. Create the Pub/Sub topic
+gcloud pubsub topics create gmail-notifications --project=<GCP_PROJECT_ID>
+
+# 2. Grant Gmail permission to publish to the topic
+gcloud pubsub topics add-iam-policy-binding gmail-notifications \
+  --project=<GCP_PROJECT_ID> \
+  --member="serviceAccount:gmail-api-push@system.gserviceaccount.com" \
+  --role="roles/pubsub.publisher"
+
+# 3. Create a push subscription pointing to your webhook endpoint
+gcloud pubsub subscriptions create gmail-push-sub \
+  --topic=gmail-notifications \
+  --push-endpoint=https://<YOUR_DOMAIN>/webhook/gmail \
+  --ack-deadline=30 \
+  --project=<GCP_PROJECT_ID>
+```
+
+> **IMPORTANT:** The push endpoint must be **HTTPS**. Google will not push to HTTP endpoints.
+> You must also verify domain ownership in [Google Search Console](https://search.google.com/search-console)
+> before Pub/Sub will deliver messages to your endpoint.
+
 ### Gmail OAuth2
 
 | Variable | Required | Default | Description |
@@ -45,6 +69,14 @@ cp config.env.example config.env
 3. Select **Desktop app** as application type
 4. Download the JSON file and save it to `credentials/credentials.json`
 5. On first run, the app will open a browser for OAuth2 consent. After authorization, `credentials/token.json` is created automatically
+
+> **IMPORTANT:** The first-time OAuth2 authorization requires a browser. You must run
+> `go run cmd/server/main.go` on a local machine (not in a Docker container or headless server).
+> After `credentials/token.json` is generated, copy the entire `credentials/` directory to the
+> deployment server. The token auto-refreshes after the initial setup.
+
+> **SECURITY:** Never commit the `credentials/` directory to git. It contains OAuth2 secrets.
+> The `.gitignore` already excludes it.
 
 ### AI Provider
 
@@ -207,14 +239,33 @@ To add a "design" channel:
 
 ---
 
+## Data Persistence
+
+The application stores the Gmail history ID in `data/history_id` to track which emails have been processed. This file **must be persisted across container restarts** — otherwise the service may miss emails or reprocess old ones.
+
+- **Docker Compose:** The `matcher-data` named volume handles this automatically.
+- **Manual Docker run:** Mount a volume to `/app/data`:
+  ```bash
+  -v matcher-data:/app/data
+  ```
+
+---
+
 ## Quick Start Checklist
 
-- [ ] Copy `.env.example` to `.env`
+- [ ] Copy `.env.example` to `config.env`
 - [ ] Set up GCP project, enable Gmail API and Pub/Sub API
+- [ ] Create Pub/Sub topic and grant Gmail publish permission
 - [ ] Create OAuth2 credentials and save to `credentials/credentials.json`
-- [ ] Get Anthropic API key
+- [ ] Generate OAuth2 token locally (requires browser) — produces `credentials/token.json`
+- [ ] Get Anthropic API key (or Gemini API key)
 - [ ] Create Slack app with `chat:write` and `chat:write.public` scopes
 - [ ] Get Slack Bot Token and default Channel ID
 - [ ] Create per-category Slack channels and add their IDs to `config/jobs.yaml` under `slack_channels`
 - [ ] Set `category` on each job in `config/jobs.yaml`
+- [ ] Set up domain with HTTPS and verify ownership in Google Search Console
+- [ ] Create Pub/Sub push subscription pointing to `https://<YOUR_DOMAIN>/webhook/gmail`
+- [ ] Ensure `data/` volume is persisted for history ID tracking
 - [ ] Run `docker compose up -d` or `go run cmd/server/main.go`
+
+> For full deployment instructions, see [docs/deployment-sop.md](deployment-sop.md).
