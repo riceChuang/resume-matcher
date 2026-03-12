@@ -1,4 +1,4 @@
-.PHONY: setup lint build clean
+.PHONY: setup lint build gentoken clean
 
 BINARY_NAME=resume-matcher
 GOLANGCI_LINT_VERSION=v2.1.6
@@ -14,6 +14,9 @@ lint:
 
 build:
 	CGO_ENABLED=0 go build -o $(BINARY_NAME) ./cmd/server
+
+gentoken:
+	go run cmd/gentoken/main.go
 
 clean:
 	rm -f $(BINARY_NAME)

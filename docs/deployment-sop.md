@@ -144,7 +144,13 @@ gcloud services enable gmail.googleapis.com pubsub.googleapis.com \
   --project=<GCP_PROJECT_ID>
 ```
 
-### 5.2 Create OAuth2 Credentials (Gmail)
+### 5.2 Gmail Authentication
+
+Choose **one** of the two authentication modes:
+
+#### Option A: OAuth2 (default)
+
+Set `GMAIL_AUTH_MODE=oauth` (or leave unset) in `config.env`.
 
 1. Go to [GCP Console > APIs & Services > Credentials](https://console.cloud.google.com/apis/credentials)
 2. **Create Credentials** > **OAuth client ID** > **Desktop app**
@@ -156,12 +162,14 @@ gcloud services enable gmail.googleapis.com pubsub.googleapis.com \
 > It cannot be done inside a Docker container or headless server.
 
 ```bash
-# Run locally to trigger OAuth2 flow
-go run cmd/server/main.go
+# Use the standalone token generator (recommended)
+make gentoken
 
-# The app will print a URL — open it in a browser, authorize, paste the code back
+# Or with custom paths
+go run cmd/gentoken/main.go -credentials /path/to/credentials.json -token /path/to/token.json
+
+# It will print a URL → open in browser → authorize → paste the code back
 # This generates credentials/token.json
-# After token.json is created, Ctrl+C to stop
 ```
 
 Copy both files to the deployment server:
@@ -169,6 +177,27 @@ Copy both files to the deployment server:
 credentials/
 ├── credentials.json   # OAuth2 client credentials
 └── token.json         # OAuth2 refresh token (auto-generated)
+```
+
+#### Option B: Service Account (Google Workspace only)
+
+Set `GMAIL_AUTH_MODE=service-account` in `config.env`. This mode requires no browser — ideal for headless servers and CI/CD.
+
+1. Go to [GCP Console > IAM & Admin > Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts)
+2. Create a service account and enable **domain-wide delegation**
+3. Download the JSON key, save as `credentials/service-account.json`
+4. In [Google Workspace Admin Console > Security > API Controls > Domain-wide Delegation](https://admin.google.com/ac/owl/domainwidedelegation), add the service account's **Client ID** with scope: `https://mail.google.com/`
+5. Set in `config.env`:
+   ```bash
+   GMAIL_AUTH_MODE=service-account
+   GMAIL_CREDENTIAL_FILE=credentials/service-account.json
+   GMAIL_USER_EMAIL=hr@yourcompany.com
+   ```
+
+Copy the key file to the deployment server:
+```
+credentials/
+└── service-account.json   # Service account key with domain-wide delegation
 ```
 
 ### 5.4 Create Pub/Sub Topic & Subscription

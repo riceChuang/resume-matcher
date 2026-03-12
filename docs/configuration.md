@@ -55,12 +55,20 @@ gcloud pubsub subscriptions create gmail-push-sub \
 > You must also verify domain ownership in [Google Search Console](https://search.google.com/search-console)
 > before Pub/Sub will deliver messages to your endpoint.
 
-### Gmail OAuth2
+### Gmail Authentication
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `GMAIL_CREDENTIAL_FILE` | No | `credentials/credentials.json` | Path to OAuth2 client credentials JSON |
-| `GMAIL_TOKEN_FILE` | No | `credentials/token.json` | Path to OAuth2 token JSON (auto-generated on first run) |
+| `GMAIL_AUTH_MODE` | No | `oauth` | Auth mode: `oauth` or `service-account` |
+| `GMAIL_CREDENTIAL_FILE` | No | `credentials/credentials.json` | Path to OAuth2 client credentials or service account JSON key |
+| `GMAIL_TOKEN_FILE` | No | `credentials/token.json` | Path to OAuth2 token JSON (only used in `oauth` mode) |
+| `GMAIL_USER_EMAIL` | When `service-account` | — | Google Workspace user email to impersonate (only used in `service-account` mode) |
+
+Two authentication modes are supported:
+
+#### Option A: OAuth2 (default)
+
+Set `GMAIL_AUTH_MODE=oauth` (or leave unset).
 
 **How to set up:**
 
@@ -70,12 +78,41 @@ gcloud pubsub subscriptions create gmail-push-sub \
 4. Download the JSON file and save it to `credentials/credentials.json`
 5. On first run, the app will open a browser for OAuth2 consent. After authorization, `credentials/token.json` is created automatically
 
-> **IMPORTANT:** The first-time OAuth2 authorization requires a browser. You must run
-> `go run cmd/server/main.go` on a local machine (not in a Docker container or headless server).
+> **IMPORTANT:** The first-time OAuth2 authorization requires a browser.
+> Use the standalone token generator instead of starting the full server:
+>
+> ```bash
+> # Default paths (credentials/credentials.json → credentials/token.json)
+> make gentoken
+>
+> # Or with custom paths
+> go run cmd/gentoken/main.go -credentials /path/to/credentials.json -token /path/to/token.json
+> ```
+>
+> This cannot be done inside a Docker container or headless server.
 > After `credentials/token.json` is generated, copy the entire `credentials/` directory to the
 > deployment server. The token auto-refreshes after the initial setup.
 
-> **SECURITY:** Never commit the `credentials/` directory to git. It contains OAuth2 secrets.
+#### Option B: Service Account (Google Workspace only)
+
+Set `GMAIL_AUTH_MODE=service-account`. This mode uses domain-wide delegation to impersonate a Workspace user — no browser-based OAuth2 flow needed, ideal for headless servers and CI/CD.
+
+**How to set up:**
+
+1. Go to [Google Cloud Console > IAM & Admin > Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts)
+2. Create a service account (or use an existing one)
+3. Enable **domain-wide delegation** on the service account
+4. Download the JSON key file and save it to `credentials/service-account.json`
+5. In [Google Workspace Admin Console > Security > API Controls > Domain-wide Delegation](https://admin.google.com/ac/owl/domainwidedelegation), add the service account's **Client ID** with the scope:
+   - `https://mail.google.com/`
+6. Set the following env vars:
+   ```bash
+   GMAIL_AUTH_MODE=service-account
+   GMAIL_CREDENTIAL_FILE=credentials/service-account.json
+   GMAIL_USER_EMAIL=hr@yourcompany.com   # the Workspace user to impersonate
+   ```
+
+> **SECURITY:** Never commit the `credentials/` directory to git. It contains OAuth2 secrets and service account keys.
 > The `.gitignore` already excludes it.
 
 ### AI Provider

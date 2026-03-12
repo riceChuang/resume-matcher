@@ -12,8 +12,10 @@ import (
 // Config holds all application configuration loaded from environment variables.
 type Config struct {
 	Port                int
+	GmailAuthMode       string // "oauth" (default) or "service-account"
 	GmailCredentialFile string
 	GmailTokenFile      string
+	GmailUserEmail      string // required for service-account mode (the Workspace user to impersonate)
 	GCPProjectID        string
 	PubSubTopic         string
 	AIProvider          string // "claude" (default) or "gemini"
@@ -126,10 +128,14 @@ func Load(jobsPath string) (*Config, error) {
 
 	aiProvider := strings.ToLower(envOrDefault("AI_PROVIDER", "claude"))
 
+	gmailAuthMode := strings.ToLower(envOrDefault("GMAIL_AUTH_MODE", "oauth"))
+
 	cfg := &Config{
 		Port:                port,
+		GmailAuthMode:       gmailAuthMode,
 		GmailCredentialFile: envOrDefault("GMAIL_CREDENTIAL_FILE", "credentials/credentials.json"),
 		GmailTokenFile:      envOrDefault("GMAIL_TOKEN_FILE", "credentials/token.json"),
+		GmailUserEmail:      os.Getenv("GMAIL_USER_EMAIL"),
 		GCPProjectID:        requireEnv("GCP_PROJECT_ID"),
 		PubSubTopic:         envOrDefault("PUBSUB_TOPIC", "gmail-notifications"),
 		AIProvider:          aiProvider,
@@ -149,6 +155,9 @@ func Load(jobsPath string) (*Config, error) {
 
 	if cfg.GCPProjectID == "" {
 		return nil, fmt.Errorf("GCP_PROJECT_ID is required")
+	}
+	if cfg.GmailAuthMode == "service-account" && cfg.GmailUserEmail == "" {
+		return nil, fmt.Errorf("GMAIL_USER_EMAIL is required when GMAIL_AUTH_MODE=service-account")
 	}
 	switch cfg.AIProvider {
 	case "claude":

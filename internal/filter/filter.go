@@ -14,19 +14,25 @@ type Result struct {
 	HasResume    bool   // Whether a resume attachment was found
 }
 
+// JobEntry holds a job's ID and title for subject matching.
+type JobEntry struct {
+	ID    string
+	Title string
+}
+
 // Filter applies rule-based checks to determine if an email is likely a resume.
 type Filter struct {
 	keywords []string
 	senders  []string
-	jobIDs   []string
+	jobs     []JobEntry
 }
 
 // New creates a Filter with the given configuration.
-func New(keywords, senders, jobIDs []string) *Filter {
+func New(keywords, senders []string, jobs []JobEntry) *Filter {
 	return &Filter{
 		keywords: keywords,
 		senders:  senders,
-		jobIDs:   jobIDs,
+		jobs:     jobs,
 	}
 }
 
@@ -72,12 +78,17 @@ func (f *Filter) Check(email *gmail.ParsedEmail) *Result {
 	return result
 }
 
-// extractJobID tries to find a job ID reference in the subject line.
+// extractJobID tries to find a job ID or title reference in the subject line.
 func (f *Filter) extractJobID(subject string) string {
 	subjectLower := strings.ToLower(subject)
-	for _, id := range f.jobIDs {
-		if strings.Contains(subjectLower, strings.ToLower(id)) {
-			return id
+	for _, job := range f.jobs {
+		// Match by job ID
+		if strings.Contains(subjectLower, strings.ToLower(job.ID)) {
+			return job.ID
+		}
+		// Match by job title
+		if job.Title != "" && strings.Contains(subjectLower, strings.ToLower(job.Title)) {
+			return job.ID
 		}
 	}
 	return ""

@@ -58,6 +58,36 @@ func NewClient(ctx context.Context, credentialFile, tokenFile string) (*Client, 
 	}, nil
 }
 
+// NewClientWithServiceAccount creates a Gmail API client using a Service Account
+// with domain-wide delegation. The userEmail is the Workspace user to impersonate.
+// This does not require browser-based OAuth2 consent.
+func NewClientWithServiceAccount(ctx context.Context, credentialFile, userEmail string) (*Client, error) {
+	credBytes, err := os.ReadFile(credentialFile)
+	if err != nil {
+		return nil, fmt.Errorf("reading service account key file: %w", err)
+	}
+
+	jwtConfig, err := google.JWTConfigFromJSON(credBytes,
+		gmail.GmailReadonlyScope,
+		gmail.GmailModifyScope,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("parsing service account key: %w", err)
+	}
+	jwtConfig.Subject = userEmail
+
+	client := jwtConfig.Client(ctx)
+	svc, err := gmail.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, fmt.Errorf("creating gmail service: %w", err)
+	}
+
+	return &Client{
+		Service: svc,
+		UserID:  userEmail,
+	}, nil
+}
+
 func tokenFromFile(path string) (*oauth2.Token, error) {
 	f, err := os.Open(path)
 	if err != nil {

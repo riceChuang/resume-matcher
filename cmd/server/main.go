@@ -32,11 +32,17 @@ func main() {
 	defer cancel()
 
 	// 2. Initialize Gmail client + Watch
-	gmailClient, err := gmail.NewClient(ctx, cfg.GmailCredentialFile, cfg.GmailTokenFile)
+	var gmailClient *gmail.Client
+	switch cfg.GmailAuthMode {
+	case "service-account":
+		gmailClient, err = gmail.NewClientWithServiceAccount(ctx, cfg.GmailCredentialFile, cfg.GmailUserEmail)
+	default:
+		gmailClient, err = gmail.NewClient(ctx, cfg.GmailCredentialFile, cfg.GmailTokenFile)
+	}
 	if err != nil {
 		log.Fatalf("Failed to create Gmail client: %v", err)
 	}
-	log.Println("Gmail client initialized")
+	log.Printf("Gmail client initialized (auth: %s)", cfg.GmailAuthMode)
 
 	watcher := gmail.NewWatcher(gmailClient, cfg.GCPProjectID, cfg.PubSubTopic, "data/history_id")
 	if err := watcher.Start(ctx); err != nil {
@@ -64,11 +70,11 @@ func main() {
 	log.Println("Slack notifier initialized")
 
 	// 5. Initialize filter
-	jobIDs := make([]string, len(cfg.Jobs))
+	jobEntries := make([]filter.JobEntry, len(cfg.Jobs))
 	for i, j := range cfg.Jobs {
-		jobIDs[i] = j.ID
+		jobEntries[i] = filter.JobEntry{ID: j.ID, Title: j.Title}
 	}
-	f := filter.New(cfg.FilterKeywords, cfg.FilterSenders, jobIDs)
+	f := filter.New(cfg.FilterKeywords, cfg.FilterSenders, jobEntries)
 
 	// 6. Define email processing pipeline
 	emailHandler := func(ctx context.Context, email *gmail.ParsedEmail) {
@@ -94,22 +100,11 @@ func main() {
 		}
 		log.Printf("Claude confirmed resume: %s", email.Subject)
 
-		// Stage 3: JD matching analysis (TODO: restore m.Analyze after testing)
-		results := []matcher.MatchResult{
-			{
-				JobID:         "test-001",
-				JobTitle:      "Senior Backend Engineer (Golang)",
-				CandidateName: "John Doe",
-				OverallScore:  82,
-				SkillsMatch: matcher.SkillsMatch{
-					Matched: []string{"Go", "PostgreSQL", "Docker"},
-					Missing: []string{"Terraform"},
-					Bonus:   []string{"gRPC"},
-				},
-				ExperienceMatch: "5 years, meets requirement",
-				Summary:         "Strong candidate with solid Go experience.",
-				Recommendation:  "STRONG_MATCH",
-			},
+		// Stage 3: JD matching analysis
+		results, err := m.Analyze(ctx, email, cfg.Jobs, filterResult.MatchedJobID)
+		if err != nil {
+			log.Printf("ERROR: analysis failed: %v", err)
+			return
 		}
 		log.Printf("Analysis complete: %d job(s) matched", len(results))
 		// Stage 4: Notify via Slack (routed by job category)
