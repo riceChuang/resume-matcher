@@ -1,0 +1,220 @@
+# Configuration Guide
+
+Resume Matcher uses two configuration sources:
+
+1. **Environment variables** (`.env`) — secrets and infrastructure settings
+2. **YAML file** (`config/jobs.yaml`) — job descriptions and Slack channel routing
+
+---
+
+## Environment Variables
+
+Copy `.env.example` to `.env` and fill in the values:
+
+```bash
+cp config.env.example config.env
+```
+
+### Google Cloud
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `GCP_PROJECT_ID` | Yes | — | Google Cloud project ID for Pub/Sub |
+| `PUBSUB_TOPIC` | No | `gmail-notifications` | Pub/Sub topic name for Gmail push notifications |
+
+**How to get:**
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Create or select a project
+3. Copy the **Project ID** from the project dashboard
+4. Enable the following APIs:
+   - Gmail API
+   - Cloud Pub/Sub API
+
+### Gmail OAuth2
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `GMAIL_CREDENTIAL_FILE` | No | `credentials/credentials.json` | Path to OAuth2 client credentials JSON |
+| `GMAIL_TOKEN_FILE` | No | `credentials/token.json` | Path to OAuth2 token JSON (auto-generated on first run) |
+
+**How to set up:**
+
+1. Go to [Google Cloud Console > APIs & Services > Credentials](https://console.cloud.google.com/apis/credentials)
+2. Click **Create Credentials** > **OAuth client ID**
+3. Select **Desktop app** as application type
+4. Download the JSON file and save it to `credentials/credentials.json`
+5. On first run, the app will open a browser for OAuth2 consent. After authorization, `credentials/token.json` is created automatically
+
+### AI Provider
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `AI_PROVIDER` | No | `claude` | AI provider to use: `claude` or `gemini` |
+
+The system supports two AI providers. Set `AI_PROVIDER` to choose which one to use:
+
+| Provider | Screening Model (fast/cheap) | Analysis Model (deep) |
+|----------|-----------------------------|-----------------------|
+| `claude` | `claude-haiku-4-5` | `claude-sonnet-4-5` |
+| `gemini` | `gemini-2.5-flash` | `gemini-2.5-pro` |
+
+### Anthropic (Claude AI)
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `ANTHROPIC_API_KEY` | When `AI_PROVIDER=claude` | — | Anthropic API key for Claude |
+
+**How to get:**
+
+1. Go to [Anthropic Console](https://console.anthropic.com/)
+2. Navigate to **API Keys**
+3. Click **Create Key** and copy the key (starts with `sk-ant-`)
+
+### Google Gemini
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `GEMINI_API_KEY` | When `AI_PROVIDER=gemini` | — | Google Gemini API key |
+
+**How to get:**
+
+1. Go to [Google AI Studio](https://aistudio.google.com/)
+2. Click **Get API key**
+3. Create a new API key or use an existing one
+
+### Slack
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `SLACK_BOT_TOKEN` | Yes | — | Slack Bot User OAuth Token |
+| `SLACK_CHANNEL_ID` | Yes | — | Default Slack channel ID (fallback when no per-job channel is configured) |
+
+**How to set up Slack Bot:**
+
+1. Go to [Slack API Apps](https://api.slack.com/apps) and click **Create New App** > **From scratch**
+2. Under **OAuth & Permissions**, add these **Bot Token Scopes**:
+   - `chat:write` — send messages
+   - `chat:write.public` — send to channels the bot hasn't joined
+3. Click **Install to Workspace** and authorize
+4. Copy the **Bot User OAuth Token** (starts with `xoxb-`) → `SLACK_BOT_TOKEN`
+
+**How to get Channel ID:**
+
+1. Open Slack, right-click the target channel
+2. Click **View channel details**
+3. Scroll to the bottom — the **Channel ID** is shown (e.g., `C0XXXXXXX`)
+4. Use this as `SLACK_CHANNEL_ID` (global fallback channel)
+
+### Application
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `PORT` | No | `8080` | HTTP server port |
+| `MATCH_THRESHOLD` | No | `70` | Minimum match score (0-100) to trigger Slack notification |
+
+### Filter
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `FILTER_KEYWORDS` | No | `履歷,應徵,resume,cv,apply,application` | Comma-separated keywords to identify resume emails |
+| `FILTER_SENDERS` | No | _(empty)_ | Comma-separated sender addresses to filter (empty = allow all) |
+
+---
+
+## Jobs YAML (`config/jobs.yaml`)
+
+This file defines two things:
+
+1. **Slack channel routing** — map category names to Slack channel IDs
+2. **Job descriptions** — job postings to match resumes against
+
+### Slack Channel Routing
+
+At the top level of `jobs.yaml`, define `slack_channels`:
+
+```yaml
+slack_channels:
+  backend: "C0123BACKEND"
+  frontend: "C0456FRONTEND"
+  sre: "C0789SRE"
+  security: "C0999SECURITY"
+```
+
+- **Key** = category name (you define this, e.g., `backend`, `frontend`, `sre`)
+- **Value** = Slack channel ID (get it the same way as `SLACK_CHANNEL_ID` above)
+
+You can add as many categories as needed. If a job's `category` matches a key here, its notifications will be sent to that channel. Otherwise, it falls back to `SLACK_CHANNEL_ID`.
+
+### Job Definitions
+
+Each job under `jobs:` has the following fields:
+
+```yaml
+jobs:
+  - id: "86yd2"
+    category: "backend"            # must match a key in slack_channels
+    title: "Senior Backend Engineer (Golang)"
+    company: "ACME Corp"
+    skills:
+      required: ["Go", "PostgreSQL", "Docker"]
+    description: |
+      Job description text...
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `id` | Yes | Unique job identifier |
+| `category` | No | Slack routing category (must match a key in `slack_channels`). If omitted, notifications fall back to `SLACK_CHANNEL_ID` |
+| `title` | Yes | Job title |
+| `skills.required` | Yes | List of required skills for matching |
+| `description` | Yes | Full job description text |
+
+### Routing Flow
+
+```
+MatchResult (job_id: "86yd2")
+    → find job config → category: "backend"
+    → find slack_channels["backend"] → "C0123BACKEND"
+    → send to C0123BACKEND
+
+MatchResult (job_id: "8ocve")
+    → find job config → category: (empty)
+    → no channel mapping found
+    → fallback to SLACK_CHANNEL_ID
+```
+
+### Example: Adding a New Category
+
+To add a "design" channel:
+
+1. Create a channel in Slack, copy the Channel ID
+2. Add to `slack_channels`:
+   ```yaml
+   slack_channels:
+     backend: "C0123BACKEND"
+     frontend: "C0456FRONTEND"
+     sre: "C0789SRE"
+     security: "C0999SECURITY"
+     design: "C0DESIGN"          # new
+   ```
+3. Set `category: design` on relevant jobs:
+   ```yaml
+   - id: "86ycr"
+     category: "design"
+     title: "Product Designer"
+   ```
+
+---
+
+## Quick Start Checklist
+
+- [ ] Copy `.env.example` to `.env`
+- [ ] Set up GCP project, enable Gmail API and Pub/Sub API
+- [ ] Create OAuth2 credentials and save to `credentials/credentials.json`
+- [ ] Get Anthropic API key
+- [ ] Create Slack app with `chat:write` and `chat:write.public` scopes
+- [ ] Get Slack Bot Token and default Channel ID
+- [ ] Create per-category Slack channels and add their IDs to `config/jobs.yaml` under `slack_channels`
+- [ ] Set `category` on each job in `config/jobs.yaml`
+- [ ] Run `docker compose up -d` or `go run cmd/server/main.go`

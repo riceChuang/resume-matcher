@@ -1,0 +1,17 @@
+# IDE
+.idea/
+
+# Binaries
+*.exe
+resume-matcher
+
+# Secrets & credentials
+credentials/
+config.env
+.env
+
+# Runtime data
+data/
+
+# Claude Code
+.claude/

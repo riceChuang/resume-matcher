@@ -79,7 +79,7 @@ This generates `credentials/token.json`. The token file must be prepared **befor
 Copy the example file and fill in your values:
 
 ```bash
-cp .env.example .env
+cp config.env.example config.env
 ```
 
 | Variable | Required | Default | Description |

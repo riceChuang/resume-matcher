@@ -1,0 +1,21 @@
+services:
+  resume-matcher:
+    build: .
+    ports:
+      - "${PORT:-8080}:8080"
+    env_file:
+      - config.env
+    volumes:
+      - ./config:/app/config:ro
+      - ./credentials:/app/credentials:ro
+      - matcher-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  matcher-data:
